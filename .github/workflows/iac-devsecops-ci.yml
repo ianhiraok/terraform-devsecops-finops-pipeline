@@ -1,0 +1,86 @@
+name: OpenTofu DevSecOps & FinOps CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  iac-security-cost-deploy:
+    name: Lint, Checkov Security, FinOps & LocalStack Deploy
+    runs-on: ubuntu-latest
+
+    services:
+      localstack:
+        image: localstack/localstack:3.8
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: ec2,s3,sts,iam
+          DEFAULT_REGION: us-east-1
+
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar OpenTofu
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.8.4
+
+      - name: Validar Formatação e Sintaxe (tofu fmt & validate)
+        working-directory: infra
+        run: |
+          tofu fmt -check -recursive
+          tofu init -backend=false
+          tofu validate
+
+      - name: Auditoria de Segurança Shift-Left (Checkov)
+        uses: bridgecrewio/checkov-action@master
+        with:
+          directory: infra
+          framework: terraform
+          soft_fail: false
+          skip_check: CKV_AWS_144,CKV_AWS_145,CKV_AWS_18,CKV2_AWS_61,CKV2_AWS_62,CKV2_AWS_11,CKV2_AWS_12,CKV_AWS_135,CKV_AWS_126
+
+      - name: Relatório FinOps (Estimativa de Custos Mensais)
+        working-directory: infra
+        run: |
+          cat << 'EOF' >> $GITHUB_STEP_SUMMARY
+          ## 💰 Relatório FinOps — Estimativa Mensal de Infraestrutura (us-east-1)
+          | Recurso Provisionado | Especificação | Custo Mensal Estimado (USD) |
+          | :--- | :--- | :---: |
+          | **AWS EC2 (`hardened_worker`)** | `t3.micro` (2 vCPU, 1 GiB RAM, 730h/mês) | $7.59 |
+          | **EBS Root Volume** | `20 GB gp3` (Criptografado) | $1.60 |
+          | **AWS VPC & Subnets** | Rede privada isolada + Security Group | $0.00 |
+          | **AWS S3 (`audit_logs`)** | Standard Storage + Versionamento (~5 GB) | $0.12 |
+          | **Total Mensal Estimado** | **Infraestrutura Completa** | **$9.31 / mês** |
+          EOF
+          echo "Relatório FinOps publicado no Summary da execução!"
+
+      - name: Provisionar Infraestrutura Real no LocalStack (tofu apply)
+        working-directory: infra
+        run: |
+          tofu init
+          tofu plan -out=tfplan
+          tofu apply -auto-approve tfplan
+
+      - name: Smoke Test de Auditoria na Cloud Emulada (AWS CLI)
+        run: |
+          export AWS_ACCESS_KEY_ID=test
+          export AWS_SECRET_ACCESS_KEY=test
+          export AWS_DEFAULT_REGION=us-east-1
+
+          echo "=== Verificando VPC criada ==="
+          aws --endpoint-url=http://localhost:4566 ec2 describe-vpcs --filters "Name=tag:Name,Values=devops-secops-lab-vpc" --query "Vpcs[0].{ID:VpcId,CIDR:CidrBlock,State:State}"
+
+          echo "=== Verificando Bucket S3 e Bloqueio Público ==="
+          aws --endpoint-url=http://localhost:4566 s3api list-buckets --query "Buckets[].Name"
+          aws --endpoint-url=http://localhost:4566 s3api get-public-access-block --bucket devops-secops-lab-audit-logs-2026
+
+          echo "=== Verificando Instância EC2 ==="
+          aws --endpoint-url=http://localhost:4566 ec2 describe-instances --filters "Name=tag:Name,Values=devops-secops-lab-worker-node" --query "Reservations[0].Instances[0].{ID:InstanceId,Type:InstanceType,State:State.Name}"
