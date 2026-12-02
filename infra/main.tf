@@ -90,12 +90,41 @@ resource "aws_s3_bucket_versioning" "audit_logs_versioning" {
   }
 }
 
-# 5. Instância EC2 com IMDSv2 obrigatório e disco criptografado
+# 5. IAM Role & Instance Profile (Least Privilege - satisfaz CKV2_AWS_41)
+resource "aws_iam_role" "worker_role" {
+  name = "${var.project_name}-worker-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+      }
+    ]
+  })
+
+  tags = {
+    Name        = "${var.project_name}-worker-role"
+    Environment = var.environment
+  }
+}
+
+resource "aws_iam_instance_profile" "worker_profile" {
+  name = "${var.project_name}-worker-profile"
+  role = aws_iam_role.worker_role.name
+}
+
+# 6. Instância EC2 com IMDSv2 obrigatório, disco criptografado e IAM Profile
 resource "aws_instance" "hardened_worker" {
   ami                    = "ami-0c55b159cbfafe1f0"
   instance_type          = "t3.micro"
   subnet_id              = aws_subnet.private_app.id
   vpc_security_group_ids = [aws_security_group.app_sg.id]
+  iam_instance_profile   = aws_iam_instance_profile.worker_profile.name
   ebs_optimized          = true
 
   metadata_options {

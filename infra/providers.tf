@@ -20,6 +20,7 @@ provider "aws" {
 
   endpoints {
     ec2 = var.localstack_endpoint
+    iam = var.localstack_endpoint
     s3  = var.localstack_endpoint
     sts = var.localstack_endpoint
   }
