@@ -118,29 +118,29 @@ resource "aws_iam_instance_profile" "worker_profile" {
   role = aws_iam_role.worker_role.name
 }
 
-# 6. Instância EC2 com IMDSv2 obrigatório, disco criptografado e IAM Profile
-resource "aws_instance" "hardened_worker" {
-  ami                    = "ami-0c55b159cbfafe1f0"
-  instance_type          = "t3.micro"
-  subnet_id              = aws_subnet.private_app.id
-  vpc_security_group_ids = [aws_security_group.app_sg.id]
-  iam_instance_profile   = aws_iam_instance_profile.worker_profile.name
-  ebs_optimized          = true
+# 6. Tabela DynamoDB Criptografada com Point-in-Time Recovery (Estado & Auditoria)
+resource "aws_dynamodb_table" "state_audit" {
+  name         = "${var.project_name}-state-audit"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "AuditId"
 
-  metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "required" # Obriga IMDSv2 (Previne SSRF)
+  attribute {
+    name = "AuditId"
+    type = "S"
   }
 
-  root_block_device {
-    encrypted   = true
-    volume_size = 20
-    volume_type = "gp3"
+  server_side_encryption {
+    enabled = true
+  }
+
+  point_in_time_recovery {
+    enabled = true
   }
 
   tags = {
-    Name        = "${var.project_name}-worker-node"
+    Name        = "${var.project_name}-state-audit"
     Environment = var.environment
+    Compliance  = "CIS-Hardened"
   }
 }
 
@@ -152,6 +152,6 @@ output "s3_bucket_name" {
   value = aws_s3_bucket.audit_logs.id
 }
 
-output "ec2_instance_id" {
-  value = aws_instance.hardened_worker.id
+output "dynamodb_table_name" {
+  value = aws_dynamodb_table.state_audit.name
 }
