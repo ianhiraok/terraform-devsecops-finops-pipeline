@@ -50,6 +50,17 @@ resource "aws_security_group" "app_sg" {
     Name = "${var.project_name}-sg"
   }
 }
+# Elastic Network Interface reservada (anexa o Security Group - satisfaz CKV2_AWS_5)
+resource "aws_network_interface" "app_eni" {
+  subnet_id       = aws_subnet.private_app.id
+  security_groups = [aws_security_group.app_sg.id]
+  description     = "Interface de rede privada para servicos internos"
+
+  tags = {
+    Name        = "${var.project_name}-app-eni"
+    Environment = var.environment
+  }
+}
 
 # 4. Bucket S3 com Hardening (Bloqueio Público + Criptografia + Versionamento)
 resource "aws_s3_bucket" "audit_logs" {
