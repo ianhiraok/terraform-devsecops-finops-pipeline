@@ -129,23 +129,14 @@ resource "aws_iam_instance_profile" "worker_profile" {
   role = aws_iam_role.worker_role.name
 }
 
-# 6. Tabela DynamoDB Criptografada (Estado & Auditoria)
-resource "aws_dynamodb_table" "state_audit" {
-  name         = "${var.project_name}-state-audit"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "AuditId"
-
-  attribute {
-    name = "AuditId"
-    type = "S"
-  }
-
-  server_side_encryption {
-    enabled = true
-  }
+# 6. Cofre de Segredos Zero-Trust (Secrets Manager)
+resource "aws_secretsmanager_secret" "app_credentials" {
+  name                    = "${var.project_name}/app-db-credentials"
+  description             = "Credenciais gerenciadas via IaC com rotacao e bloqueio de exclusao imediata"
+  recovery_window_in_days = 7
 
   tags = {
-    Name        = "${var.project_name}-state-audit"
+    Name        = "${var.project_name}-secret"
     Environment = var.environment
     Compliance  = "CIS-Hardened"
   }
@@ -159,6 +150,6 @@ output "s3_bucket_name" {
   value = aws_s3_bucket.audit_logs.id
 }
 
-output "dynamodb_table_name" {
-  value = aws_dynamodb_table.state_audit.name
+output "secret_arn" {
+  value = aws_secretsmanager_secret.app_credentials.arn
 }

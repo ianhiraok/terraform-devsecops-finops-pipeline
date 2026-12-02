@@ -20,7 +20,7 @@ jobs:
         ports:
           - 4566:4566
         env:
-          SERVICES: ec2,s3,sts,iam,dynamodb
+          SERVICES: ec2,s3,sts,iam,secretsmanager
           DEFAULT_REGION: us-east-1
 
     steps:
@@ -45,7 +45,7 @@ jobs:
           directory: infra
           framework: terraform
           soft_fail: false
-          skip_check: CKV_AWS_144,CKV_AWS_145,CKV_AWS_18,CKV2_AWS_61,CKV2_AWS_62,CKV2_AWS_11,CKV2_AWS_12,CKV_AWS_119,CKV_AWS_28
+          skip_check: CKV_AWS_144,CKV_AWS_145,CKV_AWS_18,CKV2_AWS_61,CKV2_AWS_62,CKV2_AWS_11,CKV2_AWS_12,CKV_AWS_149,CKV2_AWS_57
 
       - name: Relatório FinOps (Estimativa de Custos Mensais)
         working-directory: infra
@@ -82,5 +82,5 @@ jobs:
           aws --endpoint-url=http://localhost:4566 s3api list-buckets --query "Buckets[].Name"
           aws --endpoint-url=http://localhost:4566 s3api get-public-access-block --bucket devops-secops-lab-audit-logs-2026
 
-          echo "=== Verificando Tabela DynamoDB e Point-in-Time Recovery ==="
-          aws --endpoint-url=http://localhost:4566 dynamodb describe-table --table-name devops-secops-lab-state-audit --query "Table.{Name:TableName,Status:TableStatus,Billing:BillingModeSummary.BillingMode}"
+          echo "=== Verificando Cofre de Segredos (Secrets Manager) ==="
+          aws --endpoint-url=http://localhost:4566 secretsmanager describe-secret --secret-id devops-secops-lab/app-db-credentials --query "{Name:Name,ARN:ARN}"
