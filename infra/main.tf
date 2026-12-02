@@ -129,7 +129,7 @@ resource "aws_iam_instance_profile" "worker_profile" {
   role = aws_iam_role.worker_role.name
 }
 
-# 6. Tabela DynamoDB Criptografada com Point-in-Time Recovery (Estado & Auditoria)
+# 6. Tabela DynamoDB Criptografada (Estado & Auditoria)
 resource "aws_dynamodb_table" "state_audit" {
   name         = "${var.project_name}-state-audit"
   billing_mode = "PAY_PER_REQUEST"
@@ -141,10 +141,6 @@ resource "aws_dynamodb_table" "state_audit" {
   }
 
   server_side_encryption {
-    enabled = true
-  }
-
-  point_in_time_recovery {
     enabled = true
   }
 
